@@ -17,7 +17,8 @@ library(reshape2)
 
 load decontaminated ASV table 
 ```{r}
-asv_table <- readRDS(here("data", "20260520_rkfish_decon", "decontaminated_asv_table.RDS"))
+#asv_table <- readRDS(here("data", "20260520_rkfish_decon", "decontaminated_asv_table.RDS"))
+asv_table <- readRDS(here("data", "rkfish_decon", "decontaminated_asv_table.RDS"))
 ```
 
 convert to taxon table
@@ -36,7 +37,8 @@ taxon_table <- asv_table %>%
 
 load sample metadata
 ```{r}
-metadata <- read.csv(here("data", "metadata_20260520run.csv")) %>%
+#metadata <- read.csv(here("data", "metadata_20260520run.csv")) %>%
+metadata <- read.csv(here("data", "metadata_20260325run.csv")) %>%
   select(extraction_ID, station) %>%
   unique()
 # 
@@ -156,7 +158,8 @@ taxon_table_mean <- taxon_table %>%
   ungroup() %>%
   select(extraction_ID, replicate, protocol, taxon, reads) %>%
   pivot_wider(names_from = taxon, values_from = reads, values_fill = 0) %>%
-  pivot_longer(cols = c(4:12), names_to = "taxon", values_to = "reads") %>%          ### edit for number of species
+  pivot_longer(cols = c(4:22), names_to = "taxon", values_to = "reads") %>%          ### edit for number of species
+  #pivot_longer(cols = c(4:12), names_to = "taxon", values_to = "reads") %>%          ### edit for number of species
   group_by(extraction_ID, replicate, protocol) %>%
   mutate(total_reads = sum(reads),
          prop_reads = reads/total_reads) %>%
@@ -217,6 +220,51 @@ eGOA_stations
 ggsave(here("figures", "20260520_eGOA_stations_rockfish.png"), plot =eGOA_stations, dpi = 300, width = 9, height = 5)
 ```
 
+```{r}
+scico_pal <- scico(19, palette = 'roma')
+
+all_stations <- taxon_table_mean %>%
+  filter(protocol == "old") %>%
+  left_join(metadata, by = "extraction_ID") %>%
+  #filter(station %in% eGOA$Station) %>%
+  #group_by(taxon) %>%
+  #mutate(
+  #  pres = ifelse(sum(prop_reads) > 0, 1, 0),
+  #  # create a simplified x-axis label
+  #  protocol_label = ifelse(protocol == "old", "O", "N"),
+  #  # still keep unique x for each extractionID/replicate/protocol combo
+  #  x_id = interaction(extraction_ID, replicate, protocol, drop = TRUE)
+  #) %>%
+  #filter(pres == 1) %>%
+  ggplot(aes(x=interaction(extraction_ID, replicate, protocol), y = mean_prop, fill = taxon)) +
+  geom_bar(stat = "identity") + 
+  # replace axis labels with protocol_label
+  #scale_x_discrete(labels = function(x) {
+  #  # x comes in as the levels of x_id; map them to protocol_label
+  #  protocol_map <- setNames(ifelse(grepl("old", x), "O", "N"), x)
+  #  protocol_map[x]
+  #}) +
+  scale_fill_manual(values = scico_pal) + 
+  theme_bw() +
+  facet_wrap(~station, scales = "free") +
+  labs(
+    y = "proportion of sequencing reads",
+    x = "") + 
+  theme(
+    #axis.text.x = element_text(angle = 0, hjust = 0.5),
+    axis.text.x = element_blank(),
+    legend.text = element_text(size = 8),
+    legend.key.size = unit(0.3, "cm"),
+    legend.position = "right",
+    legend.title = element_blank()
+  ) + 
+  guides(fill = guide_legend(ncol = 2))
+all_stations 
+```
+
+```{r}
+ggsave(here("figures", "20260325_allStations_old_rkfish.png"), plot =all_stations, dpi = 300, width = 12, height = 5)
+```
 
 ## central GOA
 ```{r}

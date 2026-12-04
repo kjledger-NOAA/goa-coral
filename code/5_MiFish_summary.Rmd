@@ -4,6 +4,11 @@ output: html_document
 date: "2026-04-01"
 ---
 
+note about "data" folder
+- 20260520 miseq run was using a 1:10 dilution of DNA as input to PCR
+- undated folders are from the previous miseq run (on 20260325) with original DNA extracts
+- in general, diluting the input DNA did NOT help, so going to work with undiluted DNA libraries
+
 libraries
 ```{r}
 library(tidyverse)
@@ -176,10 +181,8 @@ taxon_table %>%
 ```
 
 
-## summarize the technical replicates by extraction
+## calculate read proportions 
 
-fill in 0's for taxa and then calculate means 
-*** looking at this code later, i;m not sure this doing what i intended it to.... 
 ```{r}
 taxon_table_mean <- taxon_table %>%
   ungroup() %>%
@@ -189,14 +192,9 @@ taxon_table_mean <- taxon_table %>%
 #  pivot_longer(cols = c(4:20), names_to = "taxon", values_to = "reads") %>%
   group_by(extraction_ID, replicate, protocol) %>%
   mutate(total_reads = sum(reads),
-         prop_reads = reads/total_reads) %>%
-  ungroup() %>%
-  group_by(extraction_ID, replicate, protocol, taxon) %>%
-  summarize(mean_prop = mean(prop_reads))
-
-#check each sums to 1 
-taxon_table_mean %>% group_by(extraction_ID, replicate, protocol) %>% summarise(total = sum(mean_prop))
+         prop_reads = reads/total_reads)
 ```
+
 
 ### eastern GOA
 
@@ -206,21 +204,21 @@ station_meta <- read.csv(here("data", "2022_GOA_eDNA_stations.csv"))
 
 eGOA <- station_meta %>% filter(StartLongitude > -140)
 
-scico_pal <- scico(15, palette = 'roma')
+scico_pal <- scico(42, palette = 'roma')
 
 eGOA_stations <- taxon_table_mean %>%
   left_join(metadata, by = "extraction_ID") %>%
   filter(station %in% eGOA$Station) %>%
   group_by(taxon) %>%
   mutate(
-    pres = ifelse(sum(mean_prop) > 0, 1, 0),
+    pres = ifelse(sum(prop_reads) > 0, 1, 0),
     # create a simplified x-axis label
     protocol_label = ifelse(protocol == "old", "O", "N"),
     # still keep unique x for each extractionID/replicate/protocol combo
     x_id = interaction(extraction_ID, replicate, protocol, drop = TRUE)
   ) %>%
   filter(pres == 1) %>%
-  ggplot(aes(x=interaction(extraction_ID, replicate, protocol), y = mean_prop, fill = taxon)) +
+  ggplot(aes(x=interaction(extraction_ID, replicate, protocol), y = prop_reads, fill = taxon)) +
   geom_bar(stat = "identity") + 
   # replace axis labels with protocol_label
   scale_x_discrete(labels = function(x) {
@@ -248,21 +246,70 @@ eGOA_stations
 ```
 
 ```{r}
+scico_pal <- scico(54, palette = 'roma')
+
+all_stations <- taxon_table_mean %>%
+  filter(protocol == "old") %>%
+  left_join(metadata, by = "extraction_ID") %>%
+  #filter(station %in% eGOA$Station) %>%
+  #group_by(taxon) %>%
+  #mutate(
+  #  pres = ifelse(sum(prop_reads) > 0, 1, 0),
+  #  # create a simplified x-axis label
+  #  protocol_label = ifelse(protocol == "old", "O", "N"),
+  #  # still keep unique x for each extractionID/replicate/protocol combo
+  #  x_id = interaction(extraction_ID, replicate, protocol, drop = TRUE)
+  #) %>%
+  #filter(pres == 1) %>%
+  ggplot(aes(x=interaction(extraction_ID, replicate, protocol), y = prop_reads, fill = taxon)) +
+  geom_bar(stat = "identity") + 
+  # replace axis labels with protocol_label
+  #scale_x_discrete(labels = function(x) {
+  #  # x comes in as the levels of x_id; map them to protocol_label
+  #  protocol_map <- setNames(ifelse(grepl("old", x), "O", "N"), x)
+  #  protocol_map[x]
+  #}) +
+  scale_fill_manual(values = scico_pal) + 
+  theme_bw() +
+  facet_wrap(~station, scales = "free") +
+  labs(
+    y = "proportion of sequencing reads",
+    x = "") + 
+  theme(
+    #axis.text.x = element_text(angle = 0, hjust = 0.5),
+    axis.text.x = element_blank(),
+    legend.text = element_text(size = 8),
+    legend.key.size = unit(0.3, "cm"),
+    legend.position = "right",
+    legend.title = element_blank()
+  ) + 
+  guides(fill = guide_legend(ncol = 2))
+all_stations 
+```
+
+```{r}
+ggsave(here("figures", "20260325_allStations_old.png"), plot =all_stations, dpi = 300, width = 12, height = 5)
+```
+
+
+
+*** Note the "mean_prop_per_station" is not correct here. 
+```{r}
 eGOA_taxon_summary <- taxon_table_mean %>%
   left_join(metadata, by = "extraction_ID") %>%
   filter(station %in% eGOA$Station) %>%
   # remove taxa with zero total reads across the filtered data
   group_by(taxon) %>%
-  filter(sum(mean_prop) > 0) %>%
+  filter(sum(prop_reads) > 0) %>%
   ungroup() %>%
   group_by(taxon) %>%
   summarise(
     # number of extractions with detection
-    n_extract = n_distinct(extraction_ID[mean_prop > 0]),
+    n_extract = n_distinct(extraction_ID[prop_reads > 0]),
     # number of stations with detection
-    n_stations = n_distinct(station[mean_prop > 0]),
+    n_stations = n_distinct(station[prop_reads > 0]),
     # mean read proportion per station
-    mean_prop_per_station = mean(tapply(mean_prop, station, sum)),
+    mean_prop_per_station = mean(tapply(prop_reads, station, sum)),
     .groups = "drop"
   ) %>%
   arrange(desc(n_stations)) %>%
@@ -287,21 +334,21 @@ eGOA_taxa_plot
 ```{r}
 cGOA <- station_meta %>% filter(StartLongitude < -140) %>% filter(StartLongitude > -151)
 
-scico_pal <- scico(10, palette = 'roma')
+scico_pal <- scico(32, palette = 'roma')
 
 cGOA_stations <- taxon_table_mean %>%
   left_join(metadata, by = "extraction_ID") %>%
   filter(station %in% cGOA$Station) %>%
   group_by(taxon) %>%
   mutate(
-    pres = ifelse(sum(mean_prop) > 0, 1, 0),
+    pres = ifelse(sum(prop_reads) > 0, 1, 0),
     # create a simplified x-axis label
     protocol_label = ifelse(protocol == "old", "O", "N"),
     # still keep unique x for each extractionID/replicate/protocol combo
     x_id = interaction(extraction_ID, replicate, protocol, drop = TRUE)
   ) %>%
   filter(pres == 1) %>%
-  ggplot(aes(x=interaction(extraction_ID, replicate, protocol), y = mean_prop, fill = taxon)) +
+  ggplot(aes(x=interaction(extraction_ID, replicate, protocol), y = prop_reads, fill = taxon)) +
   geom_bar(stat = "identity") + 
   # replace axis labels with protocol_label
   scale_x_discrete(labels = function(x) {
@@ -367,21 +414,21 @@ cGOA_taxa_plot
 ```{r}
 wGOA <- station_meta %>% filter(StartLongitude < -151)
 
-scico_pal <- scico(5, palette = 'roma')
+scico_pal <- scico(18, palette = 'roma')
 
 wGOA_stations <- taxon_table_mean %>%
   left_join(metadata, by = "extraction_ID") %>%
   filter(station %in% wGOA$Station) %>%
   group_by(taxon) %>%
   mutate(
-    pres = ifelse(sum(mean_prop) > 0, 1, 0),
+    pres = ifelse(sum(prop_reads) > 0, 1, 0),
     # create a simplified x-axis label
     protocol_label = ifelse(protocol == "old", "O", "N"),
     # still keep unique x for each extractionID/replicate/protocol combo
     x_id = interaction(extraction_ID, replicate, protocol, drop = TRUE)
   ) %>%
   filter(pres == 1) %>%
-  ggplot(aes(x=interaction(extraction_ID, replicate, protocol), y = mean_prop, fill = taxon)) +
+  ggplot(aes(x=interaction(extraction_ID, replicate, protocol), y = prop_reads, fill = taxon)) +
   geom_bar(stat = "identity") + 
   # replace axis labels with protocol_label
   scale_x_discrete(labels = function(x) {
@@ -443,74 +490,225 @@ allGOA_taxa_plot
 ggsave(here("figures", "20260520_allGOA_taxa.png"), plot = allGOA_taxa_plot, dpi = 300, width = 9, height = 5)
 ```
 
+###########################################################
 
-### using just the old extraction protocol samples, generate species accumulation curves to estimate number of PCR replicates needed to asympote
+### using just the old extraction protocol samples, model the coefficient of variation of each taxon’s relative abundance as a function of its mean abundance across PCR replicates
 
 ```{r}
-library(vegan)
-
-old_taxon_table <- taxon_table_mean %>%
-  left_join(metadata) %>%
-  ungroup() %>%
+# Calculate mean relative abundance and CV across PCR replicates
+cv_df <- taxon_table_mean %>%
   filter(protocol == "old") %>%
-  mutate(pcr_rep = paste(extraction_ID, replicate, sep = "_")) %>% 
-  select(station, extraction_ID, pcr_rep, taxon, mean_prop) %>%
-  pivot_wider(names_from = "taxon", values_from = "mean_prop")
-
-taxa_cols <- setdiff(
-  names(old_taxon_table),
-  c("station", "extraction_ID", "pcr_rep")
-)
-
-cum_richness <- old_taxon_table %>%
-  #group_by(extraction_ID) %>%
-  group_by(station) %>%
-  arrange(pcr_rep, .by_group = TRUE) %>%
-  group_modify(~{
-
-    nrep <- nrow(.x)
-
-    data.frame(
-      replicates = seq_len(nrep),
-      richness = sapply(seq_len(nrep), function(i){
-
-        subset <- .x[1:i, taxa_cols]
-
-        sum(colSums(subset > 0) > 0)
-
-      })
-    )
-
-  })
-```
-
-```{r}
-summary_curve <- cum_richness %>%
-  group_by(replicates) %>%
+  group_by(extraction_ID, taxon) %>%
   summarise(
-    mean_richness = mean(richness),
-    sd_richness = sd(richness),
-    n = n()
+    mean_abundance = mean(prop_reads, na.rm = TRUE),
+    sd_abundance   = sd(prop_reads, na.rm = TRUE),
+    cv             = ifelse(mean_abundance > 0,
+                            sd_abundance / mean_abundance,
+                            NA_real_),
+    n_reps = n(),
+    .groups = "drop"
   )
 
-ggplot(summary_curve,
-       aes(replicates, mean_richness)) +
-  geom_line() +
-  geom_point(size = 3) +
-  geom_errorbar(
-    aes(
-      ymin = mean_richness - sd_richness,
-      ymax = mean_richness + sd_richness
-    ),
-    width = 0.1
-  ) +
+# Remove taxa with zero mean abundance
+cv_model_df <- cv_df %>%
+  filter(mean_abundance > 0, !is.na(cv))
+
+# Linear model on log-transformed abundance
+cv_mod <- lm(cv ~ log10(mean_abundance), data = cv_model_df)
+summary(cv_mod)
+
+# Plot
+ggplot(cv_model_df,
+       aes(x = mean_abundance, y = cv)) +
+  geom_point(alpha = 0.5) +
+  #geom_smooth(method = "lm",
+  #            formula = y ~ log10(x),
+  #            se = TRUE,
+  #            color = "blue") +
+  #scale_x_log10() +
   labs(
-    x = "Number of PCR replicates",
-    y = "Mean cumulative richness"
+    x = "Mean relative abundance",
+    y = "Coefficient of variation (CV)"
   ) +
   theme_bw()
 ```
 
+
+
+
+
+
+###########################################################
+
+###beta diversity metrics... 
+
+```{r}
+library(vegan)
+
+# Convert to community matrix
+comm <- taxon_table_mean %>%
+  ungroup() %>%
+  filter(protocol == "old") %>%
+  select(extraction_ID, replicate, taxon, prop_reads) %>%
+  pivot_wider(
+    names_from = taxon,
+    values_from = prop_reads,
+    values_fill = 0
+  )
+
+# Create sample IDs
+comm <- comm %>%
+  mutate(sample = paste(extraction_ID, replicate, sep = "_"))
+
+# Community matrix (taxa only)
+comm_mat <- comm %>%
+  select(-sample, -extraction_ID, -replicate)
+
+rownames(comm_mat) <- comm$sample
+
+# Calculate bray-curtis distances
+bc_dist <- vegdist(comm_mat, method = "bray")
+
+# Extract distances among PCR replicates within each extraction
+library(purrr)
+
+bc_within <- map_dfr(unique(comm$extraction_ID), function(id) {
+
+  idx <- which(comm$extraction_ID == id)
+
+  # Need at least 2 PCR replicates
+  if(length(idx) < 2) return(NULL)
+
+  d <- as.matrix(bc_dist)[idx, idx]
+
+  pairs <- combn(seq_along(idx), 2)
+
+  tibble(
+    extraction_ID = id,
+    replicate1 = comm$replicate[idx[pairs[1,]]],
+    replicate2 = comm$replicate[idx[pairs[2,]]],
+    bray = d[pairs[1,], pairs[2,]]
+  )
+})
+
+bc_within
+
+bc_summary <- bc_within %>%
+  group_by(extraction_ID) %>%
+  summarise(
+    mean_bray = mean(bray),
+    sd_bray = sd(bray),
+    n_pairs = n(),
+    .groups = "drop"
+  )
+
+bc_summary
+
+ggplot(bc_summary,
+       aes(x = extraction_ID,
+           y = mean_bray)) +
+  geom_point(size = 3) +
+  geom_errorbar(aes(ymin = mean_bray - sd_bray,
+                    ymax = mean_bray + sd_bray),
+                width = 0.2) +
+  labs(
+    x = "Extraction ID",
+    y = "Mean Bray-Curtis dissimilarity among PCR replicates"
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.x = element_text(angle = 90,
+                               hjust = 1)
+  )
+```
+
+
+###########################################################
+
+### using just the old extraction protocol samples, generate species accumulation curves to estimate number of PCR replicates needed to asympote
+
+```{r}
+# Presence/absence matrix
+comm_pa <- taxon_table_mean %>%
+  ungroup() %>%
+  filter(protocol == "old") %>%
+  mutate(present = as.integer(reads > 0)) %>%
+  select(extraction_ID, replicate, taxon, present) %>%
+  pivot_wider(
+    names_from = taxon,
+    values_from = present,
+    values_fill = 0
+  )
+
+accum_list <- comm_pa %>%
+  group_split(extraction_ID) %>%
+  map(function(dat){
+
+    meta <- dat %>%
+      select(extraction_ID)
+
+    comm <- dat %>%
+      select(-extraction_ID, -replicate)
+
+    # Need at least two PCR replicates
+    if(nrow(comm) < 2) return(NULL)
+
+    accum <- specaccum(comm, method = "random")
+
+    tibble(
+      extraction_ID = meta$extraction_ID[1],
+      n_replicates = accum$sites,
+      richness = accum$richness,
+      sd = accum$sd
+    )
+  })
+
+accum_df <- bind_rows(accum_list)
+
+ggplot(accum_df,
+       aes(x = n_replicates,
+           y = richness)) +
+  geom_point(alpha = 0.6,
+             position = position_jitter(width = 0.05, height = 0)) +
+  labs(
+    x = "Number of PCR replicates",
+    y = "Accumulated taxa detected"
+  ) +
+  theme_bw()
+```
+
+```{r}
+detection_df <- taxon_table_mean %>%
+  filter(protocol == "old") %>%
+  group_by(extraction_ID, taxon) %>%
+  summarise(
+    mean_abundance = mean(prop_reads),
+    detections = sum(reads > 0),
+    n_pcr = n(),
+    detection_probability = detections / n_pcr,
+    .groups = "drop"
+  )
+
+head(detection_df)
+
+ggplot(detection_df,
+       aes(x = mean_abundance,
+           y = detection_probability)) +
+  geom_point(alpha = 0.5) +
+  #scale_x_log10() +
+  labs(
+    x = "Mean relative abundance",
+    y = "Detection probability across PCR replicates"
+  ) +
+  theme_bw()
+```
+
+
+
+
+
+
+###################################################
 
 gain from each PCR rep
 ```{r}

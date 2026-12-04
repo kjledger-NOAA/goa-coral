@@ -1,0 +1,102 @@
+---
+title: "camera data"
+output: html_document
+date: "2026-07-20"
+---
+
+```{r}
+library(dplyr)
+library(here)
+```
+
+```{r}
+camera <- read.csv(here("data", "GOA_AKCSI_2022_Data_to_DC_LineObservations.csv"))
+```
+
+unique fish observations 
+```{r}
+fish <- camera %>%
+  select(EventID, AssociatedTaxa) %>%
+  unique()
+
+
+# Split taxa into separate rows and count occurrences
+taxa_counts <- fish %>%
+  separate_rows(AssociatedTaxa, sep = ";\\s*") %>%
+  mutate(AssociatedTaxa = trimws(AssociatedTaxa)) %>%
+  count(AssociatedTaxa, sort = TRUE) %>%
+  rename(
+    Taxon = AssociatedTaxa,
+    Observations = n
+  )
+
+taxa_counts
+```
+```{r}
+fish_in_cameras <- taxa_counts %>%
+  filter(Observations > 2) %>% 
+  ggplot(aes(y = reorder(Taxon, Observations),
+           x = Observations)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  labs(
+    x = "Taxon",
+    y = "Number of observations",
+    title = "Frequency of taxon observations"
+  ) +
+  theme_bw() + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  
+
+fish_in_cameras 
+```
+
+```{r}
+ggsave(here("figures", "fish_camera.png"), plot =fish_in_cameras, dpi = 300, width = 9, height = 5)
+
+```
+
+
+invert composition
+```{r}
+taxon_density_event <- camera %>%
+  group_by(EventID, ScientificName) %>%
+  summarise(
+    total_density = sum(Density, na.rm = TRUE),
+    mean_density = mean(Density, na.rm = TRUE),
+    n_observations = n(),
+    .groups = "drop"
+  )
+
+site_character <- taxon_density_event %>%
+  group_by(EventID) %>%
+  summarise(
+    n_species = n_distinct(ScientificName),
+    mean_taxon_density = mean(total_density),
+    sd_taxon_density = sd(total_density),
+    density_CV = sd_taxon_density / mean_taxon_density,
+    density_range = max(total_density) - min(total_density),
+    .groups = "drop"
+  )
+
+head(site_character)
+
+
+ggplot(site_character,
+       aes(x = reorder(EventID, density_CV),
+           y = density_CV)) +
+  geom_point(size = 3) +
+  coord_flip() +
+  labs(
+    x = "EventID",
+    y = "Taxonomic density variability (CV)",
+    title = "Community homogeneity to heterogeneity across events"
+  ) +
+  theme_bw()
+```
+
+
+
+
+
+
