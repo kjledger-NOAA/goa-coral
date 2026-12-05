@@ -23,7 +23,12 @@ when running this code here are the only things that need to be customized
 
 name file path and check correct files are there - UPDATE FILE PATH DEPENDING ON DATASET - this should point to the trimmed folder
 ```{r}
-path <- "~/Documents/goa-coral/fastq/20260520_GOAcoral_mifish/trimmed/"
+#path <- "~/Documents/goa-coral/fastq/20260520_GOAcoral_mifish/trimmed/"
+#path <- "~/Documents/goa-coral/fastq/20260909_CORAL_MiFish_5859/trimmed/"
+#path <- "~/Documents/goa-coral/fastq/20260917_CORAL_MiFish_6061/trimmed/"
+#path <- "~/Documents/goa-coral/fastq/20261005_CORAL_MiFish_6263/trimmed/"
+path <- "~/Documents/goa-coral/fastq/20261119_CORAL_MiFish_63_364/trimmed/"
+
 head(list.files(path))
 ```
 
@@ -42,7 +47,7 @@ sample.names <- sapply(strsplit(basename(fnFs), "_"), `[`, 1)
 
 visualize quality of forward reads 
 ```{r, warning=FALSE}
-plotQualityProfile(fnFs[3:4])
+plotQualityProfile(fnFs[1:2])
 ```
 
 visualize quality of reverse reads
@@ -70,7 +75,7 @@ mifish sequences: truncLen=c(100,100)
 ```{r}
 out <- filterAndTrim(fnFs, filtFs, fnRs, filtRs, truncLen=c(100,100),
               maxN=0, maxEE=c(2,2), truncQ=2, rm.phix=TRUE,
-              compress=TRUE, multithread=FALSE) # On Windows set multithread=FALSE
+              compress=TRUE, multithread=6) # On Windows set multithread=FALSE
 head(out)
 ```
 
@@ -148,7 +153,7 @@ export dada2 filtering summary
 ```{r}
 library(here)
 
-out_path <- file.path(here("data", "20260520_mifish_outputs"))
+out_path <- file.path(here("data", "20261119_mifish"))
 
 write.csv(track, file = file.path(out_path, "track.csv"))
 ```

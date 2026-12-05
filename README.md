@@ -1,14 +1,24 @@
 # goa-coral
 
-## initial test dataset sequenced on 20260325
-## second test dataset (using diluted DNA input) sequenced on 20260520
+## initial test dataset (mifish + rockfish) sequenced on 20260325
+## second test dataset (mifish + rockfish), using diluted DNA input sequenced on 20260520
+
+MiFish sequencing runs: 
+20260909
+20260917
+20261005
+20261119
 
 
 ### MiFish Libraries 
 1. removed primers from demultiplexed amplicon reads using cutadapt 
-in: /Users/kimberly.ledger/Documents/goa-coral/fastq/20260520_GOAcoral_mifish/
+in: /Users/kimberly.ledger/Documents/goa-coral/fastq/20260909_CORAL_MiFish_5859/
+or: /Users/kimberly.ledger/Documents/goa-coral/fastq/20260917_CORAL_MiFish_6061/
+or: /Users/kimberly.ledger/Documents/goa-coral/fastq/20261005_CORAL_MiFish_6263/
+or: /Users/kimberly.ledger/Documents/goa-coral/fastq/20261119_CORAL_MiFish_63_364/
+
 - conda activate cutadptenv
-- DATA=/Users/kimberly.ledger/Documents/goa-coral/fastq/20260520_GOAcoral_mifish/
+- DATA=/Users/kimberly.ledger/Documents/goa-coral/fastq/20261119_CORAL_MiFish_63_364/        ***update folder
 - NAMELIST=$(ls ${DATA} | sed 's/e*_L001.*//' | uniq)
 - echo "${NAMELIST}"
 - mkdir trimmed
@@ -16,9 +26,12 @@ in: /Users/kimberly.ledger/Documents/goa-coral/fastq/20260520_GOAcoral_mifish/
    cutadapt --discard-untrimmed -g GCCGGTAAAACTCGTGCCAGC -G CATAGTGGGGTATCTAATCCCAGTTTG -o trimmed/${i}_R1.fastq.gz -p trimmed/${i}_R2.fastq.gz "$DATA/${i}_L001_R1_001.fastq.gz" "$DATA/${i}_L001_R2_001.fastq.gz";
 done
 - pigz -d trimmed/*.gz
+- rm trimmed/*.gz
 - mkdir trimmed/filtered
 
 2. process reads using '1_MiFish_sequence_filtering.Rmd'
+
+## Note to self: completed thru this step for all four miseq runs of mifish data (12/4/26)
 
 3. perform taxonomic assignment using MIDORI2 database 
 makeblastdb -in MIDORI2_UNIQ_NUC_GB267_srRNA_BLAST.fasta \
